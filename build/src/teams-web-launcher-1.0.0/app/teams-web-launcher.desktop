@@ -2,7 +2,7 @@
 Type=Application
 Version=1.0
 Name=Teams Web
-Comment=Launch Microsoft Teams Web in an app window
+Comment=Launch Microsoft Teams Web in a standalone app window
 Exec=teams-web-launcher
 Icon=web-browser
 Terminal=false

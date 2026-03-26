@@ -1,109 +1,370 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
 
-TEAMS_URL="https://teams.live.com/v2/"
+TEAMS_URL = "https://teams.live.com/v2/"
+APP_NAME = "teams-web-launcher"
+APP_TITLE = "Teams Web"
 
-choose_browser() {
-  if [[ -n "${BROWSER:-}" ]] && command -v "${BROWSER%% *}" >/dev/null 2>&1; then
-    printf '%s\n' "$BROWSER"
+
+def get_xdg_path(env_name, default_suffix):
+    raw = os.environ.get(env_name, "").strip()
+    if raw:
+        return Path(raw)
+    return Path.home() / default_suffix
+
+
+def ensure_dir(path):
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def get_paths():
+    config_dir = ensure_dir(get_xdg_path("XDG_CONFIG_HOME", ".config") / APP_NAME)
+    data_dir = ensure_dir(get_xdg_path("XDG_DATA_HOME", ".local/share") / APP_NAME)
+    cache_dir = ensure_dir(get_xdg_path("XDG_CACHE_HOME", ".cache") / APP_NAME)
+    return {
+        "config_dir": config_dir,
+        "state_file": config_dir / "state.json",
+        "data_dir": ensure_dir(data_dir / "webkit-data"),
+        "cache_dir": ensure_dir(cache_dir / "webkit-cache"),
+    }
+
+
+def load_gi():
+    try:
+        import gi
+    except Exception as exc:  # pragma: no cover - depends on host runtime
+        raise RuntimeError("Missing python3-gi runtime") from exc
+
+    gtk_version = "3.0"
+    webkit_version = None
+    gi.require_version("Gtk", gtk_version)
+    gi.require_version("Gdk", gtk_version)
+    for candidate in ("4.1", "4.0"):
+        try:
+            gi.require_version("WebKit2", candidate)
+            webkit_version = candidate
+            break
+        except ValueError:
+            continue
+
+    if webkit_version is None:
+        raise RuntimeError("Missing WebKit2 introspection runtime (4.1 or 4.0)")
+
+    try:
+        gi.require_version("Notify", "0.7")
+        from gi.repository import Notify
+        notify_available = True
+    except ValueError:
+        Notify = None
+        notify_available = False
+
+    from gi.repository import Gdk, Gtk, WebKit2
+
+    return Gtk, Gdk, WebKit2, Notify, gtk_version, webkit_version, notify_available
+
+
+def load_state(state_file):
+    defaults = {
+        "width": 1280,
+        "height": 800,
+        "x": -1,
+        "y": -1,
+        "maximized": False,
+        "last_url": TEAMS_URL,
+    }
+    if not state_file.exists():
+        return defaults
+
+    try:
+        with state_file.open("r", encoding="utf-8") as fh:
+            loaded = json.load(fh)
+    except Exception:
+        return defaults
+
+    if not isinstance(loaded, dict):
+        return defaults
+
+    merged = defaults.copy()
+    merged.update({k: loaded.get(k, v) for k, v in defaults.items()})
+    return merged
+
+
+def save_state(state_file, state):
+    tmp_file = state_file.with_suffix(".tmp")
+    with tmp_file.open("w", encoding="utf-8") as fh:
+        json.dump(state, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    tmp_file.replace(state_file)
+
+
+def send_notification(notify_module, title, message):
+    if not notify_module:
+        return
+    notification = notify_module.Notification.new(title, message, "web-browser")
+    notification.show()
+
+
+def self_test():
+    try:
+        Gtk, _, _, _, gtk_version, webkit_version, notify_available = load_gi()
+    except RuntimeError as exc:
+        print(f"Self-test failed: {exc}", file=sys.stderr)
+        return 1
+
+    paths = get_paths()
+    print("Runtime OK")
+    print(f"Python: {sys.version.split()[0]}")
+    print(f"GTK introspection: {gtk_version}")
+    print(f"WebKit2 introspection: {webkit_version}")
+    print(f"Tray support: {hasattr(Gtk, 'StatusIcon')}")
+    print(f"Notifications available: {notify_available}")
+    print(f"State file: {paths['state_file']}")
     return 0
-  fi
 
-  local candidates=(
-    "microsoft-edge"
-    "google-chrome"
-    "chromium"
-    "chromium-browser"
-    "brave-browser"
-    "firefox"
-  )
 
-  local candidate
-  for candidate in "${candidates[@]}"; do
-    if command -v "$candidate" >/dev/null 2>&1; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
-  done
+def print_runtime(args):
+    notify_enabled = bool(args.enable_notifications)
+    tray_enabled = not args.disable_tray
+    print("embedded-webkit")
+    print(f"url={TEAMS_URL}")
+    print(f"tray_enabled={tray_enabled}")
+    print(f"notifications_enabled={notify_enabled}")
 
-  if command -v xdg-open >/dev/null 2>&1; then
-    printf '%s\n' "xdg-open"
+
+def build_web_context(WebKit2, paths):
+    manager = WebKit2.WebsiteDataManager(
+        base_data_directory=str(paths["data_dir"]),
+        base_cache_directory=str(paths["cache_dir"]),
+    )
+    return WebKit2.WebContext.new_with_website_data_manager(manager)
+
+
+def create_tray_icon(Gtk, on_toggle, on_quit):
+    if not hasattr(Gtk, "StatusIcon"):
+        return None
+
+    tray = Gtk.StatusIcon.new_from_icon_name("web-browser")
+    tray.set_tooltip_text(APP_TITLE)
+    tray.set_visible(True)
+    tray.connect("activate", lambda _icon: on_toggle())
+
+    def on_popup(_icon, button, activate_time):
+        menu = Gtk.Menu()
+        show_item = Gtk.MenuItem(label="Show/Hide Teams")
+        quit_item = Gtk.MenuItem(label="Quit Teams Web")
+        show_item.connect("activate", lambda _item: on_toggle())
+        quit_item.connect("activate", lambda _item: on_quit())
+        menu.append(show_item)
+        menu.append(quit_item)
+        menu.show_all()
+        menu.popup(None, None, Gtk.StatusIcon.position_menu, tray, button, activate_time)
+
+    tray.connect("popup-menu", on_popup)
+    return tray
+
+
+def run_app(args):
+    try:
+        Gtk, Gdk, WebKit2, Notify, _, _, notify_available = load_gi()
+    except RuntimeError as exc:
+        print(f"Cannot start Teams Web app: {exc}", file=sys.stderr)
+        return 1
+
+    paths = get_paths()
+    if args.reset_state and paths["state_file"].exists():
+        paths["state_file"].unlink()
+
+    state = load_state(paths["state_file"])
+    web_context = build_web_context(WebKit2, paths)
+    notify_module = None
+    if args.enable_notifications and notify_available:
+        try:
+            Notify.init(APP_NAME)
+            notify_module = Notify
+        except Exception:
+            notify_module = None
+
+    window = Gtk.Window(title=APP_TITLE)
+    window.set_default_size(int(state["width"]), int(state["height"]))
+
+    container = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+    window.add(container)
+
+    toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    toolbar.set_border_width(6)
+
+    back_button = Gtk.Button.new_from_icon_name("go-previous", Gtk.IconSize.BUTTON)
+    forward_button = Gtk.Button.new_from_icon_name("go-next", Gtk.IconSize.BUTTON)
+    reload_button = Gtk.Button.new_from_icon_name("view-refresh", Gtk.IconSize.BUTTON)
+
+    toolbar.pack_start(back_button, False, False, 0)
+    toolbar.pack_start(forward_button, False, False, 0)
+    toolbar.pack_start(reload_button, False, False, 0)
+    container.pack_start(toolbar, False, False, 0)
+
+    webview = WebKit2.WebView.new_with_context(web_context)
+    settings = webview.get_settings()
+    settings.set_property("enable-javascript", True)
+    settings.set_property("enable-developer-extras", False)
+
+    def on_load_changed(_view, _event):
+        back_button.set_sensitive(webview.can_go_back())
+        forward_button.set_sensitive(webview.can_go_forward())
+        title = webview.get_title() or APP_TITLE
+        window.set_title(title)
+
+    def on_load_failed(_view, _event, _uri, error):
+        send_notification(notify_module, APP_TITLE, f"Page load failed: {error.message}")
+        return False
+
+    def on_uri_changed(_view, _pspec):
+        uri = webview.get_uri()
+        if uri:
+            state["last_url"] = uri
+
+    webview.connect("load-changed", on_load_changed)
+    webview.connect("load-failed", on_load_failed)
+    webview.connect("notify::uri", on_uri_changed)
+    back_button.connect("clicked", lambda _btn: webview.go_back())
+    forward_button.connect("clicked", lambda _btn: webview.go_forward())
+    reload_button.connect("clicked", lambda _btn: webview.reload())
+
+    def capture_window_state():
+        width, height = window.get_size()
+        state["width"] = width
+        state["height"] = height
+        x, y = window.get_position()
+        state["x"] = x
+        state["y"] = y
+        state["maximized"] = bool(window.is_maximized())
+
+    def persist_and_quit():
+        capture_window_state()
+        save_state(paths["state_file"], state)
+        Gtk.main_quit()
+
+    def show_window():
+        window.show_all()
+        window.deiconify()
+        window.present()
+
+    def toggle_window():
+        if window.get_visible():
+            window.hide()
+        else:
+            show_window()
+
+    tray_enabled = not args.disable_tray
+    tray_icon = create_tray_icon(Gtk, toggle_window, persist_and_quit) if tray_enabled else None
+
+    def on_delete_event(_window, _event):
+        if tray_icon is not None:
+            window.hide()
+            send_notification(notify_module, APP_TITLE, "Minimized to tray. Use tray icon to restore.")
+            return True
+        persist_and_quit()
+        return False
+
+    def on_window_state_event(_window, event):
+        if tray_icon is None:
+            return False
+        iconified = bool(event.new_window_state & Gdk.WindowState.ICONIFIED)
+        if iconified:
+            window.hide()
+            send_notification(notify_module, APP_TITLE, "Minimized to tray.")
+            return True
+        return False
+
+    def on_configure_event(_window, _event):
+        if not window.is_maximized():
+            width, height = window.get_size()
+            state["width"] = width
+            state["height"] = height
+        return False
+
+    window.connect("delete-event", on_delete_event)
+    window.connect("configure-event", on_configure_event)
+    window.connect("window-state-event", on_window_state_event)
+
+    container.pack_start(webview, True, True, 0)
+
+    initial_url = TEAMS_URL if args.reset_state else state.get("last_url", TEAMS_URL)
+    webview.load_uri(initial_url)
+
+    if int(state.get("x", -1)) >= 0 and int(state.get("y", -1)) >= 0:
+        window.move(int(state["x"]), int(state["y"]))
+    if state.get("maximized"):
+        window.maximize()
+
+    if args.start_hidden and tray_icon is not None:
+        window.hide()
+    else:
+        window.show_all()
+
+    if args.enable_notifications and not notify_available:
+        print("Notifications requested but libnotify is not available.", file=sys.stderr)
+    elif notify_module:
+        send_notification(notify_module, APP_TITLE, "Teams Web is running.")
+
+    Gtk.main()
+
+    capture_window_state()
+    save_state(paths["state_file"], state)
+
+    if notify_module:
+        notify_module.uninit()
     return 0
-  fi
 
-  return 1
-}
 
-build_command() {
-  local browser="$1"
+def parse_args():
+    parser = argparse.ArgumentParser(
+        prog="teams-web-launcher",
+        description="Standalone Teams Web desktop app launcher.",
+    )
+    parser.add_argument("--self-test", action="store_true", help="Check GTK/WebKit runtime.")
+    parser.add_argument(
+        "--print-runtime",
+        action="store_true",
+        help="Print the app runtime mode and target URL.",
+    )
+    parser.add_argument(
+        "--disable-tray",
+        action="store_true",
+        help="Disable minimize-to-tray behavior.",
+    )
+    parser.add_argument(
+        "--start-hidden",
+        action="store_true",
+        help="Start hidden (only useful when tray is enabled).",
+    )
+    parser.add_argument(
+        "--enable-notifications",
+        action="store_true",
+        help="Enable desktop notifications when libnotify is available.",
+    )
+    parser.add_argument(
+        "--reset-state",
+        action="store_true",
+        help="Reset persisted window/session state before launching.",
+    )
+    return parser.parse_args()
 
-  case "$browser" in
-    microsoft-edge|google-chrome|chromium|chromium-browser|brave-browser)
-      printf '%s\0%s\0%s\0' "$browser" "--new-window" "--app=${TEAMS_URL}"
-      ;;
-    firefox)
-      printf '%s\0%s\0%s\0' "$browser" "--new-window" "$TEAMS_URL"
-      ;;
-    xdg-open)
-      printf '%s\0%s\0' "$browser" "$TEAMS_URL"
-      ;;
-    *)
-      printf '%s\0%s\0' "$browser" "$TEAMS_URL"
-      ;;
-  esac
-}
 
-print_usage() {
-  cat <<'EOF'
-teams-web-launcher
+def main():
+    args = parse_args()
+    if args.self_test:
+        return self_test()
+    if args.print_runtime:
+        print_runtime(args)
+        return 0
+    return run_app(args)
 
-Launches Microsoft Teams web (https://teams.live.com/v2/) in app-like mode
-when a supported browser is available.
 
-Options:
-  --print-command  Print the resolved launch command and exit.
-  --self-test      Check dependencies and print selected browser.
-  -h, --help       Show this help text.
-EOF
-}
-
-main() {
-  local mode="run"
-
-  if [[ "${1:-}" == "--print-command" ]]; then
-    mode="print"
-  elif [[ "${1:-}" == "--self-test" ]]; then
-    mode="test"
-  elif [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-    print_usage
-    exit 0
-  elif [[ $# -gt 0 ]]; then
-    printf 'Unknown argument: %s\n' "$1" >&2
-    print_usage >&2
-    exit 2
-  fi
-
-  local browser
-  if ! browser="$(choose_browser)"; then
-    printf 'No suitable browser found. Install a browser or xdg-utils.\n' >&2
-    exit 1
-  fi
-
-  if [[ "$mode" == "test" ]]; then
-    printf 'Selected browser: %s\n' "$browser"
-    exit 0
-  fi
-
-  mapfile -d '' -t launch_cmd < <(build_command "$browser")
-
-  if [[ "$mode" == "print" ]]; then
-    printf '%q ' "${launch_cmd[@]}"
-    printf '\n'
-    exit 0
-  fi
-
-  exec "${launch_cmd[@]}"
-}
-
-main "$@"
+if __name__ == "__main__":
+    sys.exit(main())
 

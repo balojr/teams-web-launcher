@@ -1,7 +1,7 @@
 name: teams-web-launcher
 version: 1.0.0
 url: https://teams.live.com/v2/
-summary: Launcher for Microsoft Teams Web
+summary: Standalone desktop app launcher for Microsoft Teams Web
 maintainer: Teams Web Launcher Maintainers <noreply@example.com>
 license: MIT
 

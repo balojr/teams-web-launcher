@@ -8,8 +8,14 @@ DESKTOP_FILE="${ROOT_DIR}/app/teams-web-launcher.desktop"
 printf 'Running launcher self-test...\n'
 "$LAUNCHER" --self-test
 
-printf 'Resolved launcher command...\n'
-"$LAUNCHER" --print-command
+printf 'Resolved launcher runtime...\n'
+"$LAUNCHER" --print-runtime
+
+printf 'Resolved runtime with optional notifications enabled...\n'
+"$LAUNCHER" --print-runtime --enable-notifications
+
+printf 'Resolved runtime with tray disabled...\n'
+"$LAUNCHER" --print-runtime --disable-tray
 
 if command -v desktop-file-validate >/dev/null 2>&1; then
   printf 'Validating desktop file...\n'

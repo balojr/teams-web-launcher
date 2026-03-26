@@ -7,10 +7,15 @@ License:        MIT
 URL:            https://teams.live.com/v2/
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
-Requires:       xdg-utils
+Requires:       python3
+Requires:       python3-gobject
+Requires:       gtk3
+Requires:       (webkit2gtk4.1 or webkit2gtk4.0)
+Recommends:     libnotify
 
 %description
-Launches Microsoft Teams Web in an app-like window and installs a desktop entry.
+Launches Microsoft Teams Web in an embedded GTK/WebKit desktop window,
+without opening an external browser.
 
 %prep
 %autosetup

@@ -1,11 +1,19 @@
 # Teams Web Launcher for Linux
 
-This project creates Linux packages that launch Microsoft Teams Web (`https://teams.live.com/v2/`) as an app-style desktop entry.
+This project creates Linux packages that launch Microsoft Teams Web (`https://teams.live.com/v2/`) as a standalone desktop app window.
+
+It does not call Chrome/Firefox/Edge to open a browser tab. It uses an embedded GTK/WebKit app window.
 
 After install, you get:
 
 - Command: `teams-web-launcher`
 - App menu entry: `Teams Web`
+
+Built-in app features:
+
+- Minimize-to-tray behavior (tray icon menu includes show/hide and quit)
+- Persistent window/session state across launches
+- Optional desktop notifications when libnotify is installed
 
 ## Before you start
 
@@ -30,19 +38,19 @@ Use the command set for your distro.
 
 ```bash
 sudo apt update
-sudo apt install -y dpkg-dev desktop-file-utils xdg-utils
+sudo apt install -y dpkg-dev desktop-file-utils python3 python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
 ```
 
 ### Fedora (.rpm)
 
 ```bash
-sudo dnf install -y rpm-build desktop-file-utils xdg-utils
+sudo dnf install -y rpm-build desktop-file-utils python3 python3-gobject gtk3 webkit2gtk4.1
 ```
 
 ### RHEL / Rocky / AlmaLinux (.rpm)
 
 ```bash
-sudo dnf install -y rpm-build desktop-file-utils xdg-utils
+sudo dnf install -y rpm-build desktop-file-utils python3 python3-gobject gtk3 webkit2gtk4.1
 ```
 
 ## Build packages
@@ -73,8 +81,8 @@ Run this before installing:
 
 This checks:
 
-- A browser can be found
-- The launch command resolves
+- GTK/WebKit runtime can be loaded
+- The embedded runtime mode resolves
 - The desktop file format is valid (if `desktop-file-validate` exists)
 
 ## Install the package
@@ -100,6 +108,20 @@ teams-web-launcher
 ```
 
 Or open your app menu and click **Teams Web**.
+
+### Optional launch flags
+
+```bash
+teams-web-launcher --enable-notifications
+teams-web-launcher --disable-tray
+teams-web-launcher --reset-state
+```
+
+What they do:
+
+- `--enable-notifications`: enables libnotify notifications if available
+- `--disable-tray`: closes app fully when you click close (no tray minimize)
+- `--reset-state`: clears saved window/session state before launch
 
 ## Uninstall
 
@@ -133,24 +155,45 @@ Install RPM build tools:
 sudo dnf install -y rpm-build
 ```
 
-### Launcher says no suitable browser found
+### Launcher fails with GTK/WebKit runtime errors
 
-Install a browser (for app-style mode, Chromium-based browsers work best):
+Install missing runtime packages and retry:
 
 ```bash
-sudo dnf install -y chromium
+sudo dnf install -y python3 python3-gobject gtk3 webkit2gtk4.1
 ```
 
 or on Debian/Ubuntu/Kali:
 
 ```bash
-sudo apt install -y chromium-browser
+sudo apt install -y python3 python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+```
+
+### Notifications do not appear
+
+Install libnotify runtime:
+
+```bash
+sudo dnf install -y libnotify
+```
+
+or on Debian/Ubuntu/Kali:
+
+```bash
+sudo apt install -y gir1.2-notify-0.7
+```
+
+Then run with:
+
+```bash
+teams-web-launcher --enable-notifications
 ```
 
 ## Notes
 
 - This project does not bundle a browser.
-- Chromium-based browsers open in app-window mode.
-- Other browsers may open Teams in a normal browser window.
+- This project opens Teams in an embedded WebKit app window.
+- Runtime packages are installed through your distro package manager.
+- State is stored in `~/.config/teams-web-launcher/state.json`.
 - The icon uses the system `web-browser` icon.
 

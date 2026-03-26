@@ -1,76 +1,199 @@
 # Teams Web Launcher for Linux
 
-This project builds Linux packages that add an app-style launcher for Microsoft Teams Web:
+This project creates Linux packages that launch Microsoft Teams Web (`https://teams.live.com/v2/`) as a standalone desktop app window.
 
-- URL: https://teams.live.com/v2/
-- Binary: `teams-web-launcher`
-- Desktop entry: `Teams Web`
+It does not call Chrome/Firefox/Edge to open a browser tab. It uses an embedded GTK/WebKit app window.
 
-It produces:
+After install, you get:
 
-- `.deb` package for Debian/Ubuntu/Kali (`apt install ./file.deb`)
-- `.rpm` package for Fedora/RHEL/openSUSE (`dnf install ./file.rpm`)
+- Command: `teams-web-launcher`
+- App menu entry: `Teams Web`
 
-## What gets installed
+Built-in app features:
 
-- `/usr/bin/teams-web-launcher`
-- `/usr/share/applications/teams-web-launcher.desktop`
+- Minimize-to-tray behavior (tray icon menu includes show/hide and quit)
+- Persistent window/session state across launches
+- Optional desktop notifications when libnotify is installed
 
-The launcher prefers app-window mode on Chromium-based browsers and falls back to a normal browser window where needed.
+## Before you start
 
-## Build requirements
+1. Open a terminal.
+2. Go to this project folder.
 
-- Bash
-- `dpkg-deb` (for `.deb`)
-- `rpmbuild` and `tar` (for `.rpm`)
-- Optional: `desktop-file-utils` (for desktop file validation)
+```bash
+cd /home/martin/Documents/malware/teams
+```
+
+3. Make scripts executable (run once):
+
+```bash
+chmod +x app/teams-web-launcher scripts/build-packages.sh scripts/validate-packages.sh
+```
+
+## Install build tools (easy copy/paste)
+
+Use the command set for your distro.
+
+### Ubuntu / Debian / Kali (.deb)
+
+```bash
+sudo apt update
+sudo apt install -y dpkg-dev desktop-file-utils python3 python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+```
+
+### Fedora (.rpm)
+
+```bash
+sudo dnf install -y rpm-build desktop-file-utils python3 python3-gobject gtk3 webkit2gtk4.1
+```
+
+### RHEL / Rocky / AlmaLinux (.rpm)
+
+```bash
+sudo dnf install -y rpm-build desktop-file-utils python3 python3-gobject gtk3 webkit2gtk4.1
+```
 
 ## Build packages
 
+Build version `1.0.0`:
+
 ```bash
-chmod +x scripts/build-packages.sh scripts/validate-packages.sh app/teams-web-launcher
 ./scripts/build-packages.sh 1.0.0
 ```
 
-Artifacts are written to `dist/`.
+Build files are saved in `dist/`.
 
-## Validate launcher and desktop entry
+List what was built:
+
+```bash
+ls -lh dist/
+```
+
+Note: The build script skips formats whose tools are missing (for example, it skips `.deb` if `dpkg-deb` is not installed).
+
+## Quick validation (recommended)
+
+Run this before installing:
 
 ```bash
 ./scripts/validate-packages.sh
 ```
 
-## Install
+This checks:
 
-Debian/Ubuntu/Kali:
+- GTK/WebKit runtime can be loaded
+- The embedded runtime mode resolves
+- The desktop file format is valid (if `desktop-file-validate` exists)
+
+## Install the package
+
+### Install `.deb` (Ubuntu / Debian / Kali)
 
 ```bash
 sudo apt install ./dist/teams-web-launcher_1.0.0_all.deb
 ```
 
-Fedora/RHEL:
+### Install `.rpm` (Fedora / RHEL / Rocky / AlmaLinux)
 
 ```bash
-sudo dnf install ./dist/teams-web-launcher-1.0.0-1.noarch.rpm
+sudo dnf install ./dist/teams-web-launcher-1.0.0-1*.noarch.rpm
 ```
+
+## Launch Teams Web
+
+You can launch either way:
+
+```bash
+teams-web-launcher
+```
+
+Or open your app menu and click **Teams Web**.
+
+### Optional launch flags
+
+```bash
+teams-web-launcher --enable-notifications
+teams-web-launcher --disable-tray
+teams-web-launcher --reset-state
+```
+
+What they do:
+
+- `--enable-notifications`: enables libnotify notifications if available
+- `--disable-tray`: closes app fully when you click close (no tray minimize)
+- `--reset-state`: clears saved window/session state before launch
 
 ## Uninstall
 
-Debian/Ubuntu/Kali:
+### Ubuntu / Debian / Kali
 
 ```bash
 sudo apt remove teams-web-launcher
 ```
 
-Fedora/RHEL:
+### Fedora / RHEL / Rocky / AlmaLinux
 
 ```bash
 sudo dnf remove teams-web-launcher
 ```
 
+## Troubleshooting
+
+### Build says `Missing required tool: dpkg-deb`
+
+Install Debian build tools:
+
+```bash
+sudo apt install -y dpkg-dev
+```
+
+### Build says `Skipping .rpm build (missing tool: rpmbuild)`
+
+Install RPM build tools:
+
+```bash
+sudo dnf install -y rpm-build
+```
+
+### Launcher fails with GTK/WebKit runtime errors
+
+Install missing runtime packages and retry:
+
+```bash
+sudo dnf install -y python3 python3-gobject gtk3 webkit2gtk4.1
+```
+
+or on Debian/Ubuntu/Kali:
+
+```bash
+sudo apt install -y python3 python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+```
+
+### Notifications do not appear
+
+Install libnotify runtime:
+
+```bash
+sudo dnf install -y libnotify
+```
+
+or on Debian/Ubuntu/Kali:
+
+```bash
+sudo apt install -y gir1.2-notify-0.7
+```
+
+Then run with:
+
+```bash
+teams-web-launcher --enable-notifications
+```
+
 ## Notes
 
-- This package does not bundle a browser.
-- It relies on an installed browser or `xdg-open`.
-- Icon uses the system `web-browser` icon to avoid bundling trademarked assets.
+- This project does not bundle a browser.
+- This project opens Teams in an embedded WebKit app window.
+- Runtime packages are installed through your distro package manager.
+- State is stored in `~/.config/teams-web-launcher/state.json`.
+- The icon uses the system `web-browser` icon.
 

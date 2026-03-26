@@ -1,0 +1,11 @@
+Package: teams-web-launcher
+Version: @VERSION@
+Section: web
+Priority: optional
+Architecture: all
+Maintainer: Teams Web Launcher Maintainers <noreply@example.com>
+Depends: xdg-utils
+Description: Launcher for Microsoft Teams Web
+ Launches https://teams.live.com/v2/ with an installed browser and adds
+ a desktop application entry.
+

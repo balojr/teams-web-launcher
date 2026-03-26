@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Teams Web
+Comment=Launch Microsoft Teams Web in an app window
+Exec=teams-web-launcher
+Icon=web-browser
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupNotify=true

@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TEAMS_URL="https://teams.live.com/v2/"
+
+choose_browser() {
+  if [[ -n "${BROWSER:-}" ]] && command -v "${BROWSER%% *}" >/dev/null 2>&1; then
+    printf '%s\n' "$BROWSER"
+    return 0
+  fi
+
+  local candidates=(
+    "microsoft-edge"
+    "google-chrome"
+    "chromium"
+    "chromium-browser"
+    "brave-browser"
+    "firefox"
+  )
+
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+
+  if command -v xdg-open >/dev/null 2>&1; then
+    printf '%s\n' "xdg-open"
+    return 0
+  fi
+
+  return 1
+}
+
+build_command() {
+  local browser="$1"
+
+  case "$browser" in
+    microsoft-edge|google-chrome|chromium|chromium-browser|brave-browser)
+      printf '%s\0%s\0%s\0' "$browser" "--new-window" "--app=${TEAMS_URL}"
+      ;;
+    firefox)
+      printf '%s\0%s\0%s\0' "$browser" "--new-window" "$TEAMS_URL"
+      ;;
+    xdg-open)
+      printf '%s\0%s\0' "$browser" "$TEAMS_URL"
+      ;;
+    *)
+      printf '%s\0%s\0' "$browser" "$TEAMS_URL"
+      ;;
+  esac
+}
+
+print_usage() {
+  cat <<'EOF'
+teams-web-launcher
+
+Launches Microsoft Teams web (https://teams.live.com/v2/) in app-like mode
+when a supported browser is available.
+
+Options:
+  --print-command  Print the resolved launch command and exit.
+  --self-test      Check dependencies and print selected browser.
+  -h, --help       Show this help text.
+EOF
+}
+
+main() {
+  local mode="run"
+
+  if [[ "${1:-}" == "--print-command" ]]; then
+    mode="print"
+  elif [[ "${1:-}" == "--self-test" ]]; then
+    mode="test"
+  elif [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+    print_usage
+    exit 0
+  elif [[ $# -gt 0 ]]; then
+    printf 'Unknown argument: %s\n' "$1" >&2
+    print_usage >&2
+    exit 2
+  fi
+
+  local browser
+  if ! browser="$(choose_browser)"; then
+    printf 'No suitable browser found. Install a browser or xdg-utils.\n' >&2
+    exit 1
+  fi
+
+  if [[ "$mode" == "test" ]]; then
+    printf 'Selected browser: %s\n' "$browser"
+    exit 0
+  fi
+
+  mapfile -d '' -t launch_cmd < <(build_command "$browser")
+
+  if [[ "$mode" == "print" ]]; then
+    printf '%q ' "${launch_cmd[@]}"
+    printf '\n'
+    exit 0
+  fi
+
+  exec "${launch_cmd[@]}"
+}
+
+main "$@"
+

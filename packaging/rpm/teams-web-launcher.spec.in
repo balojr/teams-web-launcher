@@ -1,0 +1,47 @@
+Name:           teams-web-launcher
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Launcher for Microsoft Teams Web
+
+License:        MIT
+URL:            https://teams.live.com/v2/
+Source0:        %{name}-%{version}.tar.gz
+BuildArch:      noarch
+Requires:       xdg-utils
+
+%description
+Launches Microsoft Teams Web in an app-like window and installs a desktop entry.
+
+%prep
+%autosetup
+
+%build
+# Nothing to build
+
+%install
+install -d %{buildroot}%{_bindir}
+install -d %{buildroot}%{_datadir}/applications
+
+install -m 0755 app/teams-web-launcher %{buildroot}%{_bindir}/teams-web-launcher
+install -m 0644 app/teams-web-launcher.desktop %{buildroot}%{_datadir}/applications/teams-web-launcher.desktop
+
+%post
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
+fi
+
+%postun
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
+fi
+
+%files
+%license LICENSE
+%doc README.md
+%{_bindir}/teams-web-launcher
+%{_datadir}/applications/teams-web-launcher.desktop
+
+%changelog
+* Thu Mar 26 2026 Teams Web Launcher Maintainers <noreply@example.com> - @VERSION@-1
+- Initial package
+

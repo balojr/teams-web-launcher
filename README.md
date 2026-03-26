@@ -1,76 +1,156 @@
 # Teams Web Launcher for Linux
 
-This project builds Linux packages that add an app-style launcher for Microsoft Teams Web:
+This project creates Linux packages that launch Microsoft Teams Web (`https://teams.live.com/v2/`) as an app-style desktop entry.
 
-- URL: https://teams.live.com/v2/
-- Binary: `teams-web-launcher`
-- Desktop entry: `Teams Web`
+After install, you get:
 
-It produces:
+- Command: `teams-web-launcher`
+- App menu entry: `Teams Web`
 
-- `.deb` package for Debian/Ubuntu/Kali (`apt install ./file.deb`)
-- `.rpm` package for Fedora/RHEL/openSUSE (`dnf install ./file.rpm`)
+## Before you start
 
-## What gets installed
+1. Open a terminal.
+2. Go to this project folder.
 
-- `/usr/bin/teams-web-launcher`
-- `/usr/share/applications/teams-web-launcher.desktop`
+```bash
+cd /teams
+```
 
-The launcher prefers app-window mode on Chromium-based browsers and falls back to a normal browser window where needed.
+3. Make scripts executable (run once):
 
-## Build requirements
+```bash
+chmod +x app/teams-web-launcher scripts/build-packages.sh scripts/validate-packages.sh
+```
 
-- Bash
-- `dpkg-deb` (for `.deb`)
-- `rpmbuild` and `tar` (for `.rpm`)
-- Optional: `desktop-file-utils` (for desktop file validation)
+## Install build tools (easy copy/paste)
+
+Use the command set for your distro.
+
+### Ubuntu / Debian / Kali (.deb)
+
+```bash
+sudo apt update
+sudo apt install -y dpkg-dev desktop-file-utils xdg-utils
+```
+
+### Fedora (.rpm)
+
+```bash
+sudo dnf install -y rpm-build desktop-file-utils xdg-utils
+```
+
+### RHEL / Rocky / AlmaLinux (.rpm)
+
+```bash
+sudo dnf install -y rpm-build desktop-file-utils xdg-utils
+```
 
 ## Build packages
 
+Build version `1.0.0`:
+
 ```bash
-chmod +x scripts/build-packages.sh scripts/validate-packages.sh app/teams-web-launcher
 ./scripts/build-packages.sh 1.0.0
 ```
 
-Artifacts are written to `dist/`.
+Build files are saved in `dist/`.
 
-## Validate launcher and desktop entry
+List what was built:
+
+```bash
+ls -lh dist/
+```
+
+Note: The build script skips formats whose tools are missing (for example, it skips `.deb` if `dpkg-deb` is not installed).
+
+## Quick validation (recommended)
+
+Run this before installing:
 
 ```bash
 ./scripts/validate-packages.sh
 ```
 
-## Install
+This checks:
 
-Debian/Ubuntu/Kali:
+- A browser can be found
+- The launch command resolves
+- The desktop file format is valid (if `desktop-file-validate` exists)
+
+## Install the package
+
+### Install `.deb` (Ubuntu / Debian / Kali)
 
 ```bash
 sudo apt install ./dist/teams-web-launcher_1.0.0_all.deb
 ```
 
-Fedora/RHEL:
+### Install `.rpm` (Fedora / RHEL / Rocky / AlmaLinux)
 
 ```bash
-sudo dnf install ./dist/teams-web-launcher-1.0.0-1.noarch.rpm
+sudo dnf install ./dist/teams-web-launcher-1.0.0-1*.noarch.rpm
 ```
+
+## Launch Teams Web
+
+You can launch either way:
+
+```bash
+teams-web-launcher
+```
+
+Or open your app menu and click **Teams Web**.
 
 ## Uninstall
 
-Debian/Ubuntu/Kali:
+### Ubuntu / Debian / Kali
 
 ```bash
 sudo apt remove teams-web-launcher
 ```
 
-Fedora/RHEL:
+### Fedora / RHEL / Rocky / AlmaLinux
 
 ```bash
 sudo dnf remove teams-web-launcher
 ```
 
+## Troubleshooting
+
+### Build says `Missing required tool: dpkg-deb`
+
+Install Debian build tools:
+
+```bash
+sudo apt install -y dpkg-dev
+```
+
+### Build says `Skipping .rpm build (missing tool: rpmbuild)`
+
+Install RPM build tools:
+
+```bash
+sudo dnf install -y rpm-build
+```
+
+### Launcher says no suitable browser found
+
+Install a browser (for app-style mode, Chromium-based browsers work best):
+
+```bash
+sudo dnf install -y chromium
+```
+
+or on Debian/Ubuntu/Kali:
+
+```bash
+sudo apt install -y chromium-browser
+```
+
 ## Notes
 
-- This package does not bundle a browser.
-- It relies on an installed browser or `xdg-open`.
-- Icon uses the system `web-browser` icon to avoid bundling trademarked assets.
+- This project does not bundle a browser.
+- Chromium-based browsers open in app-window mode.
+- Other browsers may open Teams in a normal browser window.
+- The icon uses the system `web-browser` icon.
 
